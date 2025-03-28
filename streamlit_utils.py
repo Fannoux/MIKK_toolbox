@@ -1,6 +1,15 @@
 import streamlit as st
 import pandas as pd
 
+def download_plot(fig, filename='plot.html', key='download_plot'):
+    import plotly.offline as pyo
+    import base64
+    pyo.plot(fig, filename=filename, auto_open=False)
+    with open(filename, 'r') as f:
+        html = f.read()
+    b64 = base64.b64encode(html.encode()).decode()
+    st.button('Download plot', on_click=download_plot, key=key)
+
 def confirmation_box(onClick, click_kwargs=dict(), container=st, ):
     confirmation_container = container.empty()
     with confirmation_container.container(border=True):

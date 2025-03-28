@@ -16,8 +16,9 @@ from _io import TextIOWrapper, BufferedReader
 import pandas as pd
 import sys
 import plotly.io as pio
+import yaml
 from streamlit_dynamic_filters import DynamicFilters
-from streamlit_utils import confirmation_box, filter_dataframe
+from streamlit_utils import confirmation_box, filter_dataframe, download_plot
 pio.templates.default = "simple_white"
 st.set_page_config(
     page_title="MIKK Toolbox",
@@ -55,6 +56,7 @@ def plot_gwas_association(df, color='selected', selection=False, key='', cont=st
     color_dict={"False":'#949191', "highest":"red", "finemapping":"orange", "manual":"blue", "loaded":'purple'}
     df['selected'] = df['selected'].astype(str)
     fig = px.scatter(data_frame=df, x='pos', y='log_p', color=color, color_discrete_map=color_dict, opacity=0.5, title='GWAS ' + st.session_state['gwas_phenotype'])
+    fig.update_layout(template='plotly_white')
     with cont:
         while selection:
             selected_points = plotly_events(fig, click_event=True, hover_event=False, select_event=True, key=key + str(n))
@@ -242,11 +244,13 @@ def make_boxplots(vcf_df, params=dict(x=None, facet_col=None, facet_row=None, co
             # st.write(df, df.shape, st.session_state['vcf_df'].shape)
             df.sort_values(['pos', 'genotype', 'strain'], inplace=True)
             fig1 = px.box(df[df['variable'].isin(x_list)], x='variable', y='value', hover_data=df.drop('vcf_ID', axis=1).columns,facet_row_spacing=0.01, **params)
+            fig1.update_layout(template='plotly_white')
             if params['facet_row'] != None:
                 n_row = df.loc[df['variable'].isin(x_list), params['facet_row']].nunique()
                 fig1.update_layout(height=200 * max(1, int(n_row)))
             st.plotly_chart(fig1, use_container_width=True)
             st.session_state['box_fig'] = fig1
+            download_plot(fig=fig1, filename='boxplot.html', key='download_boxplot')
             return fig1
 
 
@@ -372,11 +376,11 @@ def main():
         st.info('Submit the data you want to analyse on the left-side sidebar.')
         st.session_state['submit_gwas'] = False
 
-    if len(set(['vcf_file', 'flexlmm_dir', 'phenotype_file', 'covariate_file', 'output_dir']) - set(st.session_state.keys())) > 0: 
+    if len(set(['vcf_file', 'flexlmm_dir', 'flexlmm_params', 'phenotype_file', 'covariate_file', 'output_dir']) - set(st.session_state.keys())) > 0: 
         with st.expander('Files parameters').form('General params', border=False):
             st.header('Enter paths manually')
             params = {}
-            for var in ['output_dir', 'vcf_file', 'flexlmm_dir', 'phenotype_file','covariate_file']:
+            for var in ['output_dir', 'vcf_file', 'flexlmm_dir', 'flexlmm_params', 'phenotype_file','covariate_file']:
                 if (var not in st.session_state) or (st.session_state[var] == ''):
                     params[var] = st.text_input(var.replace('_', ' ').replace('dir', 'directory').title(), value='')
             submit_params = st.form_submit_button('Submit', use_container_width=True)     
@@ -385,6 +389,15 @@ def main():
 
     if 'pos_ls' not in st.session_state:
         st.session_state['pos_ls'] = dict(finemapping=[], highest=[], manual=[], loaded=[])
+
+    if 'flexlmm_params' in st.session_state:
+        with open(st.session_state['flexlmm_params'], 'r') as y:
+            flexlmm_params = yaml.safe_load(''.join(y.readlines()))
+        
+        st.session_state['flexlmm_dir'] = flexlmm_params.pop('outdir')
+        st.session_state['vcf_file'] = flexlmm_params.pop('vcf')
+        st.session_state['phenotype_file'] = flexlmm_params.pop('pheno')
+        st.session_state['covariate_file'] = flexlmm_params.pop('covar')
    
     if 'flexlmm_dir' in st.session_state:
         with st.sidebar.form("params_selection", border=False):
@@ -410,17 +423,19 @@ def main():
             st.image(os.path.join(st.session_state['flexlmm_dir'], 'plots', 'manhattan', st.session_state['gwas_phenotype'] + '.png' ), use_column_width=True)
         except:
             st.warning('Could not find full GWAS plot')
-        
-        st.sidebar.write('Positions', st.session_state['pos_ls'])
-        st.sidebar.write('Selected points', st.session_state['selected_points'])
-        
+              
         tab_function()
         placeholder_gwas = st.empty()
         try:
             st.session_state['gwas_fig'] = plot_gwas_association(st.session_state['gwas_df'], selection=True, key='selection' + str(st.session_state['selection_n']), cont=placeholder_gwas)
+            download_plot(fig=st.session_state['gwas_fig'], filename='plot_gwas_association.html', key='download_plot_gwas')
         except:
             pass
-        
+
+        # Indication of selected positions in the sidebar
+        st.sidebar.write('Positions', st.session_state['pos_ls'])
+        st.sidebar.write('Selected points', st.session_state['selected_points'])
+
         if 'vcf_df' not in st.session_state:
             st.session_state['vcf_df'] = pd.DataFrame()
         st.button('Download genotype data', type="primary", on_click=collect_data, use_container_width=True)
@@ -431,6 +446,8 @@ def main():
         if not st.session_state['vcf_df'].empty:
             st.session_state['boxplot_submit'] = False
             plot_tabs = st.tabs(['Boxpot Genotype x Phenotype', 'Linkage desiquilibrium', 'Get the datas'])
+
+            # BOXPLOTS
             with plot_tabs[0]:
                 cont_box = st.container(border=True)
                 cont_box.header('Boxplot parameters: ')
@@ -438,7 +455,11 @@ def main():
                 filter_dataframe(st.session_state['vcf_df'], key='boxplot_df', cont=filter_exp, session_state_var='filtered_vcf')
                 with cont_box.form('Parameters for the boxplots: ', border=False):
                     params_col = st.columns(2)
-                    x = st.multiselect('X-axis', st.session_state['phenotypes'], default=st.session_state['gwas_phenotype'])
+                    if st.session_state['gwas_phenotype'] in  st.session_state['phenotypes']:
+                        default_pheno = st.session_state['gwas_phenotype']
+                    else:
+                        default_pheno = st.session_state['phenotypes']
+                    x = st.multiselect('X-axis', st.session_state['phenotypes'], default=default_pheno)
                     # hue = params_col[0].selectbox('Color parameter', st.session_state['pheno_df'].columns.tolist()  + [None])# index=st.session_state['pheno_df'].columns.tolist().index('genotype'))
                     facet_col = params_col[0].selectbox('Split column parameter', ['pos'] + [None])
                     facet_row = params_col[1].selectbox('Split row parameter',  st.session_state['covariates'] + [None])
@@ -457,8 +478,9 @@ def main():
                         st.session_state['box_fig'] = make_boxplots(vcf_df=st.session_state['filtered_vcf'], params=dict_params)
                     else:
                         st.session_state['box_fig'] = make_boxplots(vcf_df=st.session_state['vcf_df'], params=dict_params)
+                    # download_plot(fig=st.session_state['box_fig'], filename='boxplot.html', key='download_boxplot')
 
-            
+            # LINKAGE DESIQUILIBRIUM MATRIX
             with plot_tabs[1]:
                 vcf_df = st.session_state['vcf_df'][st.session_state['vcf_df']['genotype'] != '(None, None)'].copy()
                 vcf_df = vcf_df[vcf_df['variable'] == st.session_state['gwas_phenotype']]
@@ -472,18 +494,17 @@ def main():
                 corr_fig = px.imshow(corr, zmin=0, zmax=1, x=corr.columns, y=corr.columns)
                 st.session_state['LD_fig']  = corr_fig
                 st.plotly_chart(corr_fig, use_container_width=True)
-            
+
+            # GET THE DATAS      
             with plot_tabs[2]:
                 vcf_df = st.session_state['vcf_df'][st.session_state['vcf_df']['genotype'] != '(None, None)'].copy()
                 vcf_df = vcf_df[vcf_df['variable'] == st.session_state['gwas_phenotype']]
                 vcf_df['gen_dum'] = vcf_df['genotype'].str[1].astype(int) + vcf_df['genotype'].str[4].astype(int)
                 new_df = vcf_df.groupby(['pos', 'id'])['gen_dum'].first().unstack()
                 st.write('### GWAS data:')
-                st.dataframe(vcf_df.filter(regex='pos|ref|alt|(^l)|(variable)').drop_duplicates(), hide_index=True, use_container_width=True)
+                st.dataframe(st.session_state['gwas_df'][st.session_state['gwas_df']['pos'].isin(st.session_state['selected_points'])], hide_index=True, use_container_width=True)
                 st.write('### Genotype data:')
                 st.dataframe(new_df.T, use_container_width=True)
-
-
             
             save_page()
 

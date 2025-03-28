@@ -72,8 +72,8 @@ def genomic_info_plot2(info_df, mark_ls=[], legend_type='color'):
         
         fig.add_trace(
             go.Scatter(
-                x=info_df.loc[row, 'coord-x'].split('_'),
-                y=info_df.loc[row, 'coord-y'].split('_'),
+                x=[int(r) if r != ' ' else None for r in info_df.loc[row, 'coord-x'].split('_')],
+                y=[int(r) if r != ' ' else None for r in info_df.loc[row, 'coord-y'].split('_')],
                 # legendgroup=dict_color[info_df.loc[row, 'type']],
                 # legend='legend1',
                 # mode='lines',
@@ -229,8 +229,9 @@ def main():
         from plotly.subplots import make_subplots
         fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.02)
         st.session_state['info_df'] = get_info(st.session_state['info_file'] , st.session_state['chr'], st.session_state['start'], st.session_state['end'])
-        if st.session_state['info_df'].shape[0] != 0:
-            st.session_state['fig1'] = genomic_info_plot2(st.session_state['info_df'], legend_type='color', mark_ls=[st.session_state['marker']])
+        st.session_state['filtered_info'] = filter_dataframe(st.session_state['info_df'], key='info_edit')
+        if st.session_state['filtered_info'].shape[0] != 0:
+            st.session_state['fig1'] = genomic_info_plot2(st.session_state['filtered_info'], legend_type='color', mark_ls=[st.session_state['marker']])
             for i in st.session_state['fig1'].data :
                 fig.add_trace(i, row=1, col=1)
         
@@ -246,6 +247,7 @@ def main():
         
         with st.expander('More information: '):
             st.write(st.session_state['info_df'], use_container_width=True)
+            st.write('### VEP info')
             if ('vep_file' in st.session_state) and st.session_state['load_vep'] == True:
                 vep_filters()
 
