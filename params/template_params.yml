@@ -1,0 +1,12 @@
+output_dir: /home/user/path/to/output/
+vcf_file: /home/user/path/to/vcf_example.vcf.gz
+
+fasta_dir:  /home/user/path/to/fasta_directory
+sample_file:  /home/user/path/to/sample_files.txt
+
+flexlmm_dir: /home/user/path/to/flexlmm_directory/
+phenotype_file:  /home/user/path/to/flexlmm_directory/phenotypes.tsv
+covariate_file:  /home/user/path/to/flexlmm_directory/covariates.tsv
+
+info_file:  /home/user/path/to/gene_info_file.gff3.gz
+vep_file:  /home/user/path/to/vep_example.txt.gz
