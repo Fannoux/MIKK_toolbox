@@ -6,6 +6,7 @@ from streamlit_dynamic_filters import DynamicFilters
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 from Bio.Align import MultipleSeqAlignment
+from io import StringIO
 
 from pages.utils.alignment_utils import render_alignment, view_alignment, save_bokeh_figure
 st.set_page_config(
@@ -71,7 +72,7 @@ def get_vcf(vcf_file, chr, start, end):
     vcf_df = pd.DataFrame()
     try:
         from pysam import VariantFile
-        reader = VariantFile(vcf_file)
+        reader = VariantFile(vcf_file, mode='br')
         # st.write(reader.header)
         for rec in reader.fetch(str(chr),max(0, int(start)-1), int(end)):
             info_pos = {'POS':rec.pos, 'REF':rec.ref, 'ALT':'/'.join(rec.alts)}
@@ -79,7 +80,7 @@ def get_vcf(vcf_file, chr, start, end):
             vcf_df= pd.concat([vcf_df, pd.DataFrame(info_pos, index=[rec.pos])])
     except ModuleNotFoundError:
         import vcf
-        reader = vcf.Reader(filename=vcf_file)
+        reader = vcf.Reader(vcf_file)
         for rec in reader.fetch(str(chr),  max(0, int(start)-1), int(end)):
             info_pos = {'POS':rec.POS, 'REF':rec.REF, 'ALT':'/'.join(rec.ALT)}
             info_pos.update({rec.samples[sample].sample:str(rec.samples[sample]['GT'])[1:-1] for sample, _ in enumerate(rec.samples)})
@@ -252,7 +253,10 @@ def ref_sequence_at_pos(fasta_dir, chr, start_pos, end_pos):
     """
 
     # Select the chromosome specific fasta file
-    fasta_file = os.path.join(fasta_dir, f'{str(chr)}.fa')
+    if not '.fa' in fasta_dir:
+        fasta_file = os.path.join(fasta_dir, f'{str(chr)}.fa')
+    else:
+        fasta_file = fasta_dir
     # Open the fasta file
     with open(fasta_file, 'r', encoding="utf-8") as fasta_content:
         # Verification that the first line correspond to the chr demanded
@@ -439,24 +443,33 @@ def streamlit_params():
     """
     Description: Permits to initialize the parameters and session_state to run the streamlit app.
     """
+    dict_fasta_params = {'vcf_file': ['.vcf.gz', 'vcf'], 'fasta_dir':'.fa', 'sample_file':['txt', 'csv']}
+    
     if 'submit_fasta' not in st.session_state:
         st.info('Submit the data you want to analyse on the left-side sidebar.')
         st.session_state['submit_fasta'] = False
 
-    if len(set(['output_dir', 'vcf_file', 'fasta_dir', 'sample_file']) - set(st.session_state.keys())) > 0: 
-        with st.expander('Files parameters').form('General params', border=False):
+    if len(set(dict_fasta_params.keys()) - set(st.session_state.keys())) > 0: 
+        with st.sidebar.expander('Files parameters').form('General params', border=False):
             st.header('Enter paths manually')
             params = {}
-            for var in ['output_dir', 'vcf_file', 'fasta_dir', 'sample_file']:
+            for var in dict_fasta_params.keys():
                 if (var not in st.session_state) or (st.session_state[var] == ''):
-                    params[var] = st.text_input(var.replace('_', ' ').replace('dir', 'directory').title(), value='')
+                    uploaded_file = st.file_uploader(var.replace('_', ' ').replace('dir', 'file').title(), type=dict_fasta_params[var])
+                    if uploaded_file != None:
+                        try:
+                            st.write(var)
+                            st.write(pd.read_csv(uploaded_file))
+                        except:
+                            pass
+                        params[var] = uploaded_file
             submit_params = st.form_submit_button('Submit', use_container_width=True)
             if submit_params:
                 st.session_state.update(params)
     if not 'sample_dict' in st.session_state:
         st.session_state['sample_dict'] = {}
     if 'sample_file' in st.session_state:
-        if st.session_state['sample_file'] != '':
+        if st.session_state['sample_file']:
             with st.sidebar.expander('Filter parameters').form('Filter Form', border=False):
                 sample_df = pd.read_table(st.session_state['sample_file'])
                 dynamic_filters = DynamicFilters(sample_df, filters=sample_df.columns.tolist())
