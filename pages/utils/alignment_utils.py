@@ -110,9 +110,9 @@ def alignements(ref, seq):
 def view_alignment(aln, fontsize="9pt", plot_width=800, start=0, ref='HdR_REF'):
     """Bokeh sequence alignment view"""
     #make sequence and id lists from the aln object
-    seqs_id = {rec.id: rec.seq for rec in aln}
-    seqs = [rec.seq for rec in (aln)]
-    ids = [rec.id for rec in aln]    
+    seqs_id = {id: seq for id, seq in aln.items()}
+    seqs = list(aln.values())
+    ids = list(aln.keys())
     text = [i for s in list(seqs) for i in s]
     colors = get_colors(seqs_id, ref=ref)
     N = len(seqs[0])
